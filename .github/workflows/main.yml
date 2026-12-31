@@ -148,6 +148,11 @@ jobs:
               return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
             }
 
+            private boolean isECourtsUrl(String url) {
+              return url != null && url.startsWith("https://")
+                  && url.toLowerCase(java.util.Locale.ROOT).contains("ecourts.gov.in");
+            }
+
             private class BackupBridge {
               @JavascriptInterface
               public boolean saveBackup(String filename, String base64Data) {
@@ -186,7 +191,7 @@ jobs:
 
               @JavascriptInterface
               public void openECourts(String url) {
-                if (url == null || !isECourtsUrl(url)) return;
+                if (!isECourtsUrl(url)) return;
                 runOnUiThread(() -> {
                   Intent intent = new Intent(MainActivity.this, EcourtsActivity.class);
                   intent.putExtra("url", url);
@@ -329,14 +334,14 @@ jobs:
               webView.setWebViewClient(new WebViewClient() {
                 @Override
                 public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                  if (url != null && isECourtsUrl(url)) {
+                  if (url != null && url.startsWith("https://services.ecourts.gov.in/")) {
                     getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
                         .edit().putString("last_url", url).apply();
                   }
                 }
                 @Override
                 public void onPageFinished(WebView view, String url) {
-                  if (url != null && isECourtsUrl(url)) {
+                  if (url != null && url.startsWith("https://services.ecourts.gov.in/")) {
                     getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
                         .edit().putString("last_url", url).apply();
                   }
@@ -368,7 +373,7 @@ jobs:
                   popup.setWebViewClient(new WebViewClient() {
                     private boolean route(String url) {
                       if (isOrderPdf(url)) openPdf(url);
-                      else if (url != null && isECourtsUrl(url)) {
+                      else if (url != null && url.startsWith("https://services.ecourts.gov.in/")) {
                         webView.loadUrl(url);
                       } else if (url != null && url.startsWith("https://")) {
                         webView.loadUrl(url);
@@ -393,27 +398,25 @@ jobs:
               });
 
               String url = getIntent() != null ? getIntent().getStringExtra("url") : null;
-              boolean restoredWebView = false;
               if (savedInstanceState != null) {
+                // Restore the full WebView history when Android recreated this Activity.
                 android.webkit.WebBackForwardList restored = webView.restoreState(savedInstanceState);
-                restoredWebView = restored != null && restored.getSize() > 0;
-              }
-
-              if (!restoredWebView) {
-                String savedUrl = getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
-                    .getString("last_url", null);
-                if (url == null || !isECourtsUrl(url)) url = savedUrl;
-                if (url != null && isECourtsUrl(url)) {
-                  webView.loadUrl(url);
+                if (restored == null || restored.getSize() == 0) {
+                  url = null;
+                } else {
+                  url = null; // restoreState already restored the current page and history.
                 }
+              }
+              if (url == null || !url.startsWith("https://services.ecourts.gov.in/")) {
+                url = getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
+                    .getString("last_url", null);
+              }
+              if (url != null && url.startsWith("https://services.ecourts.gov.in/")) {
+                // Avoid reloading if WebView state was already restored.
+                if (savedInstanceState == null) webView.loadUrl(url);
               }
               // Never finish merely because a return intent has no URL.
               updateNavigationButtons();
-            }
-
-            private boolean isECourtsUrl(String url) {
-              return url != null && url.startsWith("https://")
-                  && url.toLowerCase().contains("ecourts.gov.in");
             }
 
             private int dp(int value) { return (int) (value * getResources().getDisplayMetrics().density + 0.5f); }
