@@ -125,7 +125,8 @@ jobs:
               button.setContentDescription("Return to your open eCourts page");
               button.setOnClickListener(v -> {
                 Intent intent = new Intent(MainActivity.this, EcourtsActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                // Reuse the suspended eCourts Activity; do not clear or recreate its WebView.
+                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(intent);
               });
               FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -247,6 +248,19 @@ jobs:
             }
 
             @Override
+            protected void onNewIntent(Intent intent) {
+              super.onNewIntent(intent);
+              setIntent(intent);
+              // A return request intentionally carries no URL: preserve the current WebView page.
+            }
+
+            @Override
+            protected void onSaveInstanceState(Bundle outState) {
+              if (webView != null) webView.saveState(outState);
+              super.onSaveInstanceState(outState);
+            }
+
+            @Override
             protected void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
               getWindow().setStatusBarColor(Color.rgb(10, 18, 28));
@@ -295,7 +309,7 @@ jobs:
                 getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
                     .edit().putBoolean("minimized", true).apply();
                 Intent intent = new Intent(EcourtsActivity.this, MainActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(intent);
               });
 
@@ -378,12 +392,25 @@ jobs:
                 }
               });
 
-              String url = getIntent().getStringExtra("url");
-              if (url == null || !url.startsWith("https://services.ecourts.gov.in/")) {
-                finish();
-                return;
+              String url = getIntent() != null ? getIntent().getStringExtra("url") : null;
+              if (savedInstanceState != null) {
+                // Restore the full WebView history when Android recreated this Activity.
+                android.webkit.WebBackForwardList restored = webView.restoreState(savedInstanceState);
+                if (restored == null || restored.getSize() == 0) {
+                  url = null;
+                } else {
+                  url = null; // restoreState already restored the current page and history.
+                }
               }
-              webView.loadUrl(url);
+              if (url == null || !url.startsWith("https://services.ecourts.gov.in/")) {
+                url = getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
+                    .getString("last_url", null);
+              }
+              if (url != null && url.startsWith("https://services.ecourts.gov.in/")) {
+                // Avoid reloading if WebView state was already restored.
+                if (savedInstanceState == null) webView.loadUrl(url);
+              }
+              // Never finish merely because a return intent has no URL.
               updateNavigationButtons();
             }
 
