@@ -56,11 +56,19 @@ jobs:
 
           import android.content.ContentValues;
           import android.content.Intent;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
           import android.os.Environment;
           import android.provider.MediaStore;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.widget.FrameLayout;
+          import android.widget.TextView;
           import android.webkit.JavascriptInterface;
           import android.util.Base64;
           import com.getcapacitor.BridgeActivity;
@@ -69,10 +77,65 @@ jobs:
           import java.io.OutputStream;
 
           public class MainActivity extends BridgeActivity {
+            private TextView ecourtsReturnButton;
+
             @Override
             public void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
               getBridge().getWebView().addJavascriptInterface(new BackupBridge(), "BriefcaseNative");
+            }
+
+            @Override
+            protected void onResume() {
+              super.onResume();
+              showECourtsReturnButton();
+            }
+
+            @Override
+            protected void onPause() {
+              hideECourtsReturnButton();
+              super.onPause();
+            }
+
+            private void showECourtsReturnButton() {
+              if (ecourtsReturnButton != null) return;
+              FrameLayout decor = (FrameLayout) getWindow().getDecorView();
+              TextView button = new TextView(this);
+              button.setText("↗  Return to eCourts");
+              button.setTextColor(Color.WHITE);
+              button.setTextSize(14);
+              button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+              button.setGravity(Gravity.CENTER);
+              button.setPadding(dp(16), dp(11), dp(16), dp(11));
+              GradientDrawable bg = new GradientDrawable();
+              bg.setColor(Color.rgb(24, 91, 150));
+              bg.setCornerRadius(dp(24));
+              bg.setStroke(dp(1), Color.rgb(90, 165, 225));
+              button.setBackground(bg);
+              button.setElevation(dp(8));
+              button.setContentDescription("Return to your open eCourts page");
+              button.setOnClickListener(v -> {
+                Intent intent = new Intent(MainActivity.this, EcourtsActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                startActivity(intent);
+              });
+              FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                  ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                  Gravity.BOTTOM | Gravity.END);
+              lp.setMargins(dp(16), dp(16), dp(16), dp(22));
+              decor.addView(button, lp);
+              ecourtsReturnButton = button;
+            }
+
+            private void hideECourtsReturnButton() {
+              if (ecourtsReturnButton == null) return;
+              ViewGroup parent = (ViewGroup) ecourtsReturnButton.getParent();
+              if (parent != null) parent.removeView(ecourtsReturnButton);
+              ecourtsReturnButton = null;
+            }
+
+            private int dp(int value) {
+              return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
             }
 
             private class BackupBridge {
@@ -211,7 +274,12 @@ jobs:
               closeButton.setOnClickListener(v -> finish());
               backButton.setOnClickListener(v -> { if (webView != null && webView.canGoBack()) webView.goBack(); updateNavigationButtons(); });
               forwardButton.setOnClickListener(v -> { if (webView != null && webView.canGoForward()) webView.goForward(); updateNavigationButtons(); });
-              minimizeButton.setOnClickListener(v -> moveTaskToBack(true));
+              minimizeButton.setOnClickListener(v -> {
+                // Bring the existing Briefcase activity forward without destroying this WebView.
+                Intent intent = new Intent(EcourtsActivity.this, MainActivity.class);
+                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(intent);
+              });
 
               WebSettings settings = webView.getSettings();
               settings.setJavaScriptEnabled(true);
@@ -517,4 +585,3 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-
