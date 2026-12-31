@@ -266,6 +266,20 @@ jobs:
             }
 
             @Override
+            protected void onPause() {
+              // Capture the exact current URL, including fragments used by eCourts
+              // for client-side navigation, before Briefcase is brought forward.
+              if (webView != null) {
+                String currentUrl = webView.getUrl();
+                if (isECourtsUrl(currentUrl)) {
+                  getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
+                      .edit().putString("last_url", currentUrl).commit();
+                }
+              }
+              super.onPause();
+            }
+
+            @Override
             protected void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
               getWindow().setStatusBarColor(Color.rgb(10, 18, 28));
@@ -300,6 +314,12 @@ jobs:
 
               root = new FrameLayout(this);
               webView = new WebView(this);
+              webView.addJavascriptInterface(new Object() {
+                @android.webkit.JavascriptInterface
+                public void save(String url) {
+                  saveCurrentUrl(url);
+                }
+              }, "BriefcasePageState");
               root.addView(webView, new FrameLayout.LayoutParams(
                   ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
               shell.addView(root, new LinearLayout.LayoutParams(
@@ -341,9 +361,18 @@ jobs:
                 }
                 @Override
                 public void onPageFinished(WebView view, String url) {
-                  if (url != null && url.startsWith("https://services.ecourts.gov.in/")) {
+                  if (isECourtsUrl(url)) {
                     getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
                         .edit().putString("last_url", url).apply();
+                    // eCourts uses client-side navigation. Track hash/history changes too.
+                    view.evaluateJavascript(
+                        "(function(){if(window.__briefcaseUrlTracker)return;window.__briefcaseUrlTracker=true;" +
+                        "function save(){try{BriefcasePageState.save(location.href);}catch(e){}}" +
+                        "window.addEventListener('hashchange',save);window.addEventListener('popstate',save);" +
+                        "var p=history.pushState,r=history.replaceState;" +
+                        "history.pushState=function(){var x=p.apply(this,arguments);save();return x;};" +
+                        "history.replaceState=function(){var x=r.apply(this,arguments);save();return x;};save();})();",
+                        null);
                   }
                   updateNavigationButtons();
                 }
@@ -398,22 +427,16 @@ jobs:
               });
 
               String url = getIntent() != null ? getIntent().getStringExtra("url") : null;
+              boolean restoredWebView = false;
               if (savedInstanceState != null) {
-                // Restore the full WebView history when Android recreated this Activity.
                 android.webkit.WebBackForwardList restored = webView.restoreState(savedInstanceState);
-                if (restored == null || restored.getSize() == 0) {
-                  url = null;
-                } else {
-                  url = null; // restoreState already restored the current page and history.
-                }
+                restoredWebView = restored != null && restored.getSize() > 0;
               }
-              if (url == null || !url.startsWith("https://services.ecourts.gov.in/")) {
-                url = getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
+              if (!restoredWebView) {
+                String savedUrl = getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
                     .getString("last_url", null);
-              }
-              if (url != null && url.startsWith("https://services.ecourts.gov.in/")) {
-                // Avoid reloading if WebView state was already restored.
-                if (savedInstanceState == null) webView.loadUrl(url);
+                if (url == null || !isECourtsUrl(url)) url = savedUrl;
+                if (url != null && isECourtsUrl(url)) webView.loadUrl(url);
               }
               // Never finish merely because a return intent has no URL.
               updateNavigationButtons();
@@ -446,6 +469,14 @@ jobs:
               if (forwardButton != null) forwardButton.setEnabled(webView.canGoForward());
               if (backButton != null) backButton.setAlpha(webView.canGoBack() ? 1f : 0.4f);
               if (forwardButton != null) forwardButton.setAlpha(webView.canGoForward() ? 1f : 0.4f);
+            }
+
+            @android.webkit.JavascriptInterface
+            public void saveCurrentUrl(String url) {
+              if (isECourtsUrl(url)) {
+                getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
+                    .edit().putString("last_url", url).apply();
+              }
             }
 
             private boolean isOrderPdf(String url) {
