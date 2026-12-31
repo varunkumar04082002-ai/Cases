@@ -502,12 +502,6 @@ jobs:
             }
 
             @Override
-            protected void onSaveInstanceState(Bundle outState) {
-              super.onSaveInstanceState(outState);
-              if (webView != null) webView.saveState(outState);
-            }
-
-            @Override
             protected void onDestroy() {
               executor.shutdownNow();
               if (webView != null) {
