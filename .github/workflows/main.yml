@@ -125,7 +125,7 @@ jobs:
               button.setContentDescription("Return to your open eCourts page");
               button.setOnClickListener(v -> {
                 Intent intent = new Intent(MainActivity.this, EcourtsActivity.class);
-                // Reuse the suspended eCourts Activity; do not clear or recreate its WebView.
+                // Bring the existing singleTask eCourts Activity to the foreground. Its WebView stays alive; do not pass a URL or recreate it.
                 intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(intent);
               });
@@ -256,7 +256,7 @@ jobs:
             protected void onNewIntent(Intent intent) {
               super.onNewIntent(intent);
               setIntent(intent);
-              // A return request intentionally carries no URL: preserve the current WebView page.
+              // A return request intentionally carries no URL. With singleTask launch mode, this existing Activity and its WebView are reused unchanged.
             }
 
             @Override
@@ -330,7 +330,7 @@ jobs:
               backButton.setOnClickListener(v -> { if (webView != null && webView.canGoBack()) webView.goBack(); updateNavigationButtons(); });
               forwardButton.setOnClickListener(v -> { if (webView != null && webView.canGoForward()) webView.goForward(); updateNavigationButtons(); });
               minimizeButton.setOnClickListener(v -> {
-                // Mark eCourts as minimized so Briefcase shows the return control only in this state.
+                // Mark eCourts as minimized and bring Briefcase forward without finishing or destroying this Activity/WebView.
                 getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
                     .edit().putBoolean("minimized", true).apply();
                 Intent intent = new Intent(EcourtsActivity.this, MainActivity.class);
@@ -656,7 +656,7 @@ jobs:
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          activity = ('        <activity android:name="com.briefcase.lawmanager.EcourtsActivity" android:exported="false" android:launchMode="singleTop" android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />\n'
+          activity = ('        <activity android:name="com.briefcase.lawmanager.EcourtsActivity" android:exported="false" android:launchMode="singleTask" android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />\n'
                       '        <activity android:name="com.briefcase.lawmanager.EcourtsPdfActivity" android:exported="false" android:configChanges="keyboard|keyboardHidden|orientation|screenSize" />\n')
           if "com.briefcase.lawmanager.EcourtsActivity" not in s:
               s = s.replace("</application>", activity + "    </application>")
