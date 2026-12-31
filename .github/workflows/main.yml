@@ -88,7 +88,12 @@ jobs:
             @Override
             public void onResume() {
               super.onResume();
-              showECourtsReturnButton();
+              if (getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
+                    .getBoolean("minimized", false)) {
+                showECourtsReturnButton();
+              } else {
+                hideECourtsReturnButton();
+              }
             }
 
             @Override
@@ -115,8 +120,11 @@ jobs:
               button.setElevation(dp(8));
               button.setContentDescription("Return to your open eCourts page");
               button.setOnClickListener(v -> {
+                getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
+                    .edit().putBoolean("minimized", false).apply();
+                hideECourtsReturnButton();
                 Intent intent = new Intent(MainActivity.this, EcourtsActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(intent);
               });
               FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -275,7 +283,9 @@ jobs:
               backButton.setOnClickListener(v -> { if (webView != null && webView.canGoBack()) webView.goBack(); updateNavigationButtons(); });
               forwardButton.setOnClickListener(v -> { if (webView != null && webView.canGoForward()) webView.goForward(); updateNavigationButtons(); });
               minimizeButton.setOnClickListener(v -> {
-                // Bring the existing Briefcase activity forward without destroying this WebView.
+                // Mark eCourts as minimized so Briefcase shows the return control only in this state.
+                getSharedPreferences("briefcase_ecourts", MODE_PRIVATE)
+                    .edit().putBoolean("minimized", true).apply();
                 Intent intent = new Intent(EcourtsActivity.this, MainActivity.class);
                 intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(intent);
