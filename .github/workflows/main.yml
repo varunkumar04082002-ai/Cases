@@ -70,6 +70,10 @@ jobs:
           import android.widget.FrameLayout;
           import android.widget.TextView;
           import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+          import android.webkit.WebSettings;
+          import android.webkit.WebViewClient;
+          import android.webkit.CookieManager;
           import android.util.Base64;
           import com.getcapacitor.BridgeActivity;
           import java.io.File;
@@ -78,6 +82,8 @@ jobs:
 
           public class MainActivity extends BridgeActivity {
             private TextView ecourtsReturnButton;
+            private WebView embeddedECourtsWebView;
+            private FrameLayout appDecor;
 
             @Override
             public void onCreate(Bundle savedInstanceState) {
@@ -87,6 +93,7 @@ jobs:
                     .edit().putBoolean("minimized", false).apply();
               }
               getBridge().getWebView().addJavascriptInterface(new BackupBridge(), "BriefcaseNative");
+              appDecor = (FrameLayout) getWindow().getDecorView();
             }
 
             @Override
@@ -104,6 +111,42 @@ jobs:
             public void onPause() {
               hideECourtsReturnButton();
               super.onPause();
+            }
+
+            private void showEmbeddedECourtsWebView(int left, int top, int width, int height) {
+              runOnUiThread(() -> {
+                if (embeddedECourtsWebView == null) {
+                  embeddedECourtsWebView = new WebView(MainActivity.this);
+                  WebSettings settings = embeddedECourtsWebView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setDatabaseEnabled(true);
+                  settings.setLoadsImagesAutomatically(true);
+                  settings.setSupportMultipleWindows(true);
+                  settings.setJavaScriptCanOpenWindowsAutomatically(true);
+                  CookieManager.getInstance().setAcceptCookie(true);
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(embeddedECourtsWebView, true);
+                  embeddedECourtsWebView.setWebViewClient(new WebViewClient());
+                  appDecor.addView(embeddedECourtsWebView, new FrameLayout.LayoutParams(1, 1));
+                  embeddedECourtsWebView.loadUrl("https://services.ecourts.gov.in/ecourtindia_v6/");
+                }
+                int[] origin = new int[2];
+                getBridge().getWebView().getLocationOnScreen(origin);
+                float density = getResources().getDisplayMetrics().density;
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    Math.max(1, Math.round(width * density)), Math.max(1, Math.round(height * density)));
+                lp.leftMargin = origin[0] + Math.round(left * density);
+                lp.topMargin = origin[1] + Math.round(top * density);
+                embeddedECourtsWebView.setLayoutParams(lp);
+                embeddedECourtsWebView.setVisibility(View.VISIBLE);
+                embeddedECourtsWebView.bringToFront();
+              });
+            }
+
+            private void hideEmbeddedECourtsWebView() {
+              runOnUiThread(() -> {
+                if (embeddedECourtsWebView != null) embeddedECourtsWebView.setVisibility(View.GONE);
+              });
             }
 
             private void showECourtsReturnButton() {
@@ -154,6 +197,14 @@ jobs:
             }
 
             private class BackupBridge {
+              @JavascriptInterface
+              public void showECourtsWebView(int left, int top, int width, int height) {
+                if (width > 0 && height > 0) showEmbeddedECourtsWebView(left, top, width, height);
+              }
+
+              @JavascriptInterface
+              public void hideECourtsWebView() { hideEmbeddedECourtsWebView(); }
+
               @JavascriptInterface
               public boolean saveBackup(String filename, String base64Data) {
                 OutputStream output = null;
