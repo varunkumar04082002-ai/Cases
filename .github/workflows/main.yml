@@ -86,13 +86,13 @@ jobs:
             }
 
             @Override
-            protected void onResume() {
+            public void onResume() {
               super.onResume();
               showECourtsReturnButton();
             }
 
             @Override
-            protected void onPause() {
+            public void onPause() {
               hideECourtsReturnButton();
               super.onPause();
             }
